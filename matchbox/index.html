@@ -40,7 +40,7 @@ const gl=$('c').getContext('webgl',{antialias:false,alpha:false});
 let M;
 const fetchBytes=async u=>{const r=await fetch(u);if(!r.ok)throw new Error(u+' '+r.status);return new Uint8Array(await r.arrayBuffer())};
 const feed=(fn,d)=>{const p=M.g_alloc(d.length);new Uint8Array(M.memory.buffer,p,d.length).set(d);return fn(p,d.length)};
-const keys={};let f5=false;addEventListener('keydown',e=>{keys[e.code]=true;if(e.code=='F5'){f5=true;e.preventDefault()}if(e.code.startsWith('Arrow')||e.code=='Space')e.preventDefault()});
+const keys={};let f5=false,tabKey=false,escKey=false;addEventListener('keydown',e=>{keys[e.code]=true;if(e.code=='F5'){f5=true;e.preventDefault()}if(e.code=='Tab'&&!e.repeat){tabKey=true;e.preventDefault()}if(e.code=='Escape'&&!e.repeat)escKey=true;if(e.code.startsWith('Arrow')||e.code=='Space')e.preventDefault()});
 addEventListener('keyup',e=>keys[e.code]=false);
 
 // ---- GL (presentation; fog and FOV follow the exe / renderd3dR, lighting not decoded yet)
@@ -252,6 +252,12 @@ async function init(){
  // mission arrow `Arrow` (DAT_00498ffc) and target marker `ArrowDown` (DAT_00499000), created by FUN_0045f5e0
  loadModel=nm=>{const b=new TextEncoder().encode(nm);const q=M.g_alloc(b.length);new Uint8Array(M.memory.buffer,q,b.length).set(b);return M.g_model_prepare(q,b.length)?takeMesh():null};
  arrowMesh=loadModel('objects/arrow.ms2');
+ // the TAB map's picture `Icons\TabMap.bmp` (FUN_00439a10), decoded by Rust (bmp.rs) to RGBA
+ try{const tb=await fetchBytes('game/icons/TabMap.bmp');const q=M.g_alloc(tb.length);new Uint8Array(M.memory.buffer,q,tb.length).set(tb);
+  const px=M.g_decode_bmp(q,tb.length);if(px){const tw=M.g_dim_w(),th=M.g_dim_h();mapTex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,mapTex);
+   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,tw,th,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(M.memory.buffer,px,tw*th*4));
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE)}}catch(e){console.warn('TabMap.bmp not loaded',e)}
  // the sky (FUN_0045f080 0x45f5c8, DAT_00499290): object `Sky` at the origin, F1.bor model_flags=4 depth_mode=2
  skyMesh=loadModel('objects/sky.ms2');markerMesh=loadModel('objects/arrowdown.ms2');
  // station icons (CopCarArrow / FireTr / AmbIcon, FUN_0043c700) and the player models per department (FUN_0043fbd0)
@@ -314,6 +320,26 @@ function drawHud(hud,w,h,vh){gl.disable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);
    quad(pieces[0],a30*i,0,pw,a2c,w,sh);quad(pieces[1],a30*i+pw,0,pw,a2c,w,sh);quad(pieces[2],a30*i+2*pw,0,sw-2*pw,a2c,w,sh)}}
  gl.viewport(0,0,w,h);gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);gl.uniform1f(loc.fogEnd,FOG_END)}
 
+// TAB map drawing: TabMap.bmp (640 x 480) over a 4:3 box (EXTRA: the exe stretches it over the whole screen; the box keeps the
+// beacon on the picture at any window shape), then the Beacon model through the map camera (same projection as the game's:
+// horizontal half-angle pi/6, near 15 / far 13000)
+let mapTex=null,beaconFrames=new Map();
+function drawMap(){
+ const c=$('c');const w=c.clientWidth*devicePixelRatio|0,h=c.clientHeight*devicePixelRatio|0;if(c.width!=w||c.height!=h){c.width=w;c.height=h}
+ gl.viewport(0,0,w,h);gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+ const bw=Math.min(w,Math.trunc(h*4/3)),bh=Math.trunc(bw*3/4),bx=Math.trunc((w-bw)/2),by=Math.trunc((h-bh)/2);
+ gl.viewport(bx,h-by-bh,bw,bh);gl.disable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.uniform1f(loc.fogEnd,1e9);gl.uniform3f(loc.tint,1,1,1);
+ if(mapTex){const v=new Float32Array([-1,1,0,0,0, 1,1,0,1,0, 1,-1,0,1,1, -1,-1,0,0,1]);
+  gl.bindBuffer(gl.ARRAY_BUFFER,quadBuf);gl.bufferData(gl.ARRAY_BUFFER,v,gl.DYNAMIC_DRAW);gl.vertexAttribPointer(loc.p,3,gl.FLOAT,false,20,0);gl.vertexAttribPointer(loc.t,2,gl.FLOAT,false,20,12);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,quadIdx);gl.uniformMatrix4fv(loc.m,false,new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]));gl.bindTexture(gl.TEXTURE_2D,mapTex);gl.drawElements(gl.TRIANGLES,6,gl.UNSIGNED_SHORT,0)}
+ const d=new Float32Array(M.memory.buffer,M.g_map_state(),23).slice();
+ const fr=Math.floor(d[0]);let me=beaconFrames.get(fr);
+ if(me===undefined){const b=new TextEncoder().encode('objects/beacon.ms2');const q=M.g_alloc(b.length);new Uint8Array(M.memory.buffer,q,b.length).set(b);me=M.g_model_prepare_frame(q,b.length,fr)?takeMesh():null;beaconFrames.set(fr,me)}
+ gl.enable(gl.DEPTH_TEST);gl.clear(gl.DEPTH_BUFFER_BIT);
+ const vfov=2*Math.atan(Math.tan(Math.PI/6)*bh/bw);const vp=mul(persp(vfov,bw/bh,15,13000),lookAt(Array.from(d.subarray(17,20)),Array.from(d.subarray(20,23)),[0,1,0]));
+ if(me){const mm=d.subarray(1,17);drawMesh(me,mul(vp,mm),mm)}
+ gl.viewport(0,0,w,h);gl.enable(gl.CULL_FACE);gl.uniform1f(loc.fogEnd,FOG_END)}
+
 // Smacker videos (smkplayer.js, src/smk.rs): the cut-scenes (the boot intro MIIntro / opening, main loop 0x460e20, is deliberately not played: the game starts straight in gameplay) the mission logic requests
 // (scene object FUN_00439570). ?novideo skips them all. The game is paused while one plays; the game's own sound is muted meanwhile.
 const NOVID=/[?&]novideo/.test(location.search);
@@ -323,6 +349,13 @@ async function playVideos(names){if(NOVID)return;
 let st=null,acc=0,last=performance.now();const TICK=1000/30;   // 30 Hz simulation tick (original rate)
 function frame(now){
  if(SMK.active){last=now;acc=0;requestAnimationFrame(frame);return}   // a video is playing: the game is paused (smack_play blocks the main loop)
+ // TAB map (Rust g_map_*, scene `M3DMap`): TAB opens it over the game, which is paused; TAB or Esc closes it
+ if(tabKey&&!M.g_map_is_open()&&st){tabKey=false;escKey=false;M.g_map_open()}
+ if(M.g_map_is_open()){
+  acc+=Math.min(now-last,250);last=now;while(acc>=TICK){acc-=TICK;M.g_map_tick()}
+  if(tabKey||escKey){tabKey=false;escKey=false;M.g_map_close();for(const k in keys)keys[k]=false;requestAnimationFrame(frame);return}
+  drawMap();requestAnimationFrame(frame);return}
+ tabKey=false;escKey=false;
  acc+=Math.min(now-last,250);last=now;
  while(acc>=TICK){acc-=TICK;
   let k=(keys.ArrowUp||keys.KeyW?1:0)|(keys.ArrowDown||keys.KeyS?2:0)|(keys.ArrowLeft||keys.KeyA?4:0)|(keys.ArrowRight||keys.KeyD?8:0)|(keys.Space?16:0)|(f5?32:0);f5=false;
