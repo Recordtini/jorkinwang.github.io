@@ -22,6 +22,8 @@ canvas{width:100%;height:100%;display:block}
  <label>Lighting <input id="o_light" type="checkbox"></label>
  <label>Bright siren beacon <input id="o_beacon" type="checkbox"></label>
  <div class="hint">On: the beacon also lights sunlit surfaces (not in the original). Off: exe behaviour, only visible in shade.</div>
+ <label>Smooth motion <input id="o_smooth" type="checkbox"></label>
+ <div class="hint">On: moving things are drawn between the game's 30 ticks a second, so motion is smooth at any refresh rate (up to one tick of display lag). The game itself still runs at 30 ticks. Off: the original's 30 fps look.</div>
  <label>HUD <select id="o_hud"><option value="compact">Compact</option><option value="orig">Original (stretched bar)</option></select></label>
  <label>Traffic <select id="o_traffic"></select></label>
  <label>Sound volume <span><input id="o_vol" type="range" min="0" max="100" step="5"> <b id="o_volv"></b></span></label>
@@ -98,7 +100,7 @@ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri
 gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
 const shFbo=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,shFbo);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,shTex,0);gl.bindFramebuffer(gl.FRAMEBUFFER,null);
 const shBuf=gl.createBuffer();
-function drawShadow(vp,view){const n=M.g_car_shadow();if(n<2)return;const d=new Float32Array(M.memory.buffer,M.g_inst_ptr(),n).slice();
+function drawShadow(vp,view,d){if(!d||d.length<2)return;
  const ns=d[0],ng=d[1];if(!ng)return;
  gl.useProgram(sprog);gl.bindBuffer(gl.ARRAY_BUFFER,shBuf);
  // silhouette pass
@@ -157,7 +159,7 @@ function drawMesh(me,mvp,mm){gl.uniformMatrix4fv(loc.m,false,mvp);const sb=(me.s
 // choice, as with `-citycells=12`); the exe's fallback with no options / saved config is 3 (0x40237c).
 // APPROXIMATION (flagged): a saved detail setting (DAT_0048613c, loaded with DAT_00486114) is not traced.
 const QS=new URLSearchParams(location.search);
-const OPT=Object.assign({cells:12,fog:true,sky:true,light:true,beacon:true,hud:'compact',noclip:false,traffic:2,vol:70,mute:false},(()=>{try{return JSON.parse(localStorage.getItem('mep.options'))||{}}catch(e){return{}}})());
+const OPT=Object.assign({cells:12,fog:true,sky:true,light:true,beacon:true,smooth:true,hud:'compact',noclip:false,traffic:2,vol:70,mute:false},(()=>{try{return JSON.parse(localStorage.getItem('mep.options'))||{}}catch(e){return{}}})());
 if(QS.has('original'))OPT.cells=3;if(QS.get('citycells'))OPT.cells=parseInt(QS.get('citycells'))||OPT.cells;
 if(QS.has('mute'))OPT.mute=true;if(QS.has('nofog'))OPT.fog=false;if(QS.has('nosky'))OPT.sky=false;if(QS.has('noclip'))OPT.noclip=true;
 OPT.cells=Math.min(12,Math.max(1,OPT.cells|0));
@@ -279,11 +281,11 @@ async function init(){
  // extra (not in the original game, which only starts fresh without SaveGame.dat): delete the save and restart
  {const P=$('optpanel'),cells=$('o_cells'),cv=$('o_cellsv'),tr=$('o_traffic');
   ['Off','Low (5)','Normal (10, original)','High (20)','Very high (30)'].forEach((n,i)=>{const o=document.createElement('option');o.value=i;o.textContent=n;tr.appendChild(o)});
-  const sync=()=>{cells.value=OPT.cells;cv.textContent=OPT.cells;$('o_fog').checked=OPT.fog;$('o_sky').checked=OPT.sky;$('o_light').checked=OPT.light;$('o_beacon').checked=OPT.beacon;$('o_hud').value=OPT.hud;$('o_noclip').checked=OPT.noclip;tr.value=OPT.traffic;$('o_vol').value=OPT.vol;$('o_volv').textContent=OPT.vol;$('o_mute').checked=OPT.mute};
+  const sync=()=>{cells.value=OPT.cells;cv.textContent=OPT.cells;$('o_fog').checked=OPT.fog;$('o_sky').checked=OPT.sky;$('o_light').checked=OPT.light;$('o_beacon').checked=OPT.beacon;$('o_hud').value=OPT.hud;$('o_smooth').checked=OPT.smooth;$('o_noclip').checked=OPT.noclip;tr.value=OPT.traffic;$('o_vol').value=OPT.vol;$('o_volv').textContent=OPT.vol;$('o_mute').checked=OPT.mute};
   sync();$('opts').onclick=e=>{P.classList.toggle('on');e.target.blur()};
   cells.oninput=()=>{OPT.cells=+cells.value;applyOpts();sync()};$('o_orig').onclick=()=>{OPT.cells=3;applyOpts();sync()};
   $('o_fog').onchange=e=>{OPT.fog=e.target.checked;applyOpts()};$('o_sky').onchange=e=>{OPT.sky=e.target.checked;applyOpts()};$('o_light').onchange=e=>{OPT.light=e.target.checked;applyOpts()};$('o_beacon').onchange=e=>{OPT.beacon=e.target.checked;applyOpts()};
-  $('o_hud').onchange=e=>{OPT.hud=e.target.value;applyOpts();e.target.blur()};$('o_noclip').onchange=e=>{OPT.noclip=e.target.checked;applyOpts();e.target.blur()};tr.onchange=()=>{OPT.traffic=+tr.value;applyOpts();if(M.g_set_traffic)M.g_set_traffic(OPT.traffic)};
+  $('o_hud').onchange=e=>{OPT.hud=e.target.value;applyOpts();e.target.blur()};$('o_smooth').onchange=e=>{OPT.smooth=e.target.checked;applyOpts();e.target.blur()};$('o_noclip').onchange=e=>{OPT.noclip=e.target.checked;applyOpts();e.target.blur()};tr.onchange=()=>{OPT.traffic=+tr.value;applyOpts();if(M.g_set_traffic)M.g_set_traffic(OPT.traffic)};
   $('o_vol').oninput=e=>{OPT.vol=+e.target.value;applyOpts();sync();auVolume()};$('o_mute').onchange=e=>{OPT.mute=e.target.checked;applyOpts();auVolume();e.target.blur()};
   P.addEventListener('keydown',e=>e.stopPropagation())}
  $('newgame').onclick=()=>{noSave=true;try{localStorage.removeItem('mep.SaveGame.dat')}catch(e){}location.reload()};
@@ -347,6 +349,45 @@ async function playVideos(names){if(NOVID)return;
  for(const n of names)await smkPlay(M,n,{au:AU,unlock:auUnlock,volume:()=>OPT.mute?0:OPT.vol/100,
   onStart:()=>{if(AU.master)AU.master.gain.value=0},onEnd:()=>{auVolume();for(const k in keys)keys[k]=false}})}
 let st=null,acc=0,last=performance.now();const TICK=1000/30;   // 30 Hz simulation tick (original rate)
+// ---- Smooth motion (EXTRA, option, on by default): after every 30 Hz tick everything the frame draws is read from Rust once
+// (capture), the last two captures are kept, and each frame draws them blended by how far it is into the next tick (blendSnap).
+// The simulation is untouched; the picture lags it by up to one tick. Off = the latest capture as is (the original's look).
+// Matrices are blended linearly (translation and axes); an entry is only blended when the same index held the same object in both
+// captures and it moved less than 300 units (teleports, vehicle swaps and respawns snap). Animation frames are not blended.
+let S0=null,S1=null,lastView=[640,480];
+function capture(){
+ const f32=(n)=>new Float32Array(M.memory.buffer,M.g_inst_ptr(),n).slice(),dec=(l)=>new TextDecoder().decode(new Uint8Array(M.memory.buffer,M.g_scratch_ptr(),l));
+ M.g_set_view(lastView[0],lastView[1]);
+ const s={st:Float32Array.from(st),up:[M.g_cam_up(0),M.g_cam_up(1),M.g_cam_up(2)]};
+ s.hud=f32(M.g_hud());s.pd=f32(M.g_props_dynamic()*18);s.gates=f32(M.g_gate_parts()*17);s.tires=f32(M.g_car_tires()*17);
+ {const n=M.g_car_parts();s.parts=f32(n*18);s.partNames=[];for(let k=0;k<n;k++){const l=M.g_car_part_name(s.parts[k*18]);s.partNames.push(l?dec(l):null)}}
+ s.bodySet=M.g_car_body_set();s.heli=f32(M.g_heli()*16);s.tk=M.g_mission_target();s.td=f32(19);
+ {const n=M.g_mission_objects();s.mo=f32(n*17);const l=M.g_mission_object_names();s.moNames=n?dec(l).split('\n'):[]}
+ s.icons=f32(M.g_station_icons()*17);s.bb=f32(M.g_billboards()*11);s.fish=f32(M.g_fish()*16);
+ {const n=M.g_car_shadow();s.shadow=n>=2?f32(n):null}
+ s.uw=M.g_uw_state();s.water=M.g_water_frame();M.g_siren_lights();s.siren=f32(22);
+ return s}
+function blendSnap(A,B,t){
+ if(!A||t>=1)return B;
+ const R=Object.assign({},B),near=(a,ao,b,bo)=>Math.abs(a[ao+12]-b[bo+12])+Math.abs(a[ao+13]-b[bo+13])+Math.abs(a[ao+14]-b[bo+14])<300;
+ const lm=(o,ob,a,ao,b,bo)=>{for(let i=0;i<16;i++)o[ob+i]=a[ao+i]+(b[bo+i]-a[ao+i])*t};
+ // a list of `stride` floats per entry with a matrix at `off`; same(k) tells whether entry k is the same object in both
+ const list=(a,b,stride,off,same)=>{const o=b.slice();if(!a)return o;const n=Math.min(a.length,b.length)/stride;
+  for(let k=0;k<n;k++){if(same&&!same(k))continue;const p=k*stride+off;if(near(a,p,b,p))lm(o,p,a,p,b,p)}return o};
+ const st=B.st.slice(),a=A.st;
+ if(near(a,0,B.st,0)){lm(st,0,a,0,B.st,0);for(let i=16;i<19;i++)st[i]=a[i]+(B.st[i]-a[i])*t}
+ // camera: eye lerped, forward / up lerped and renormalised
+ const L=(i)=>a[i]+(B.st[i]-a[i])*t,eyeJump=Math.abs(a[26]-B.st[26])+Math.abs(a[27]-B.st[27])+Math.abs(a[28]-B.st[28])>300;
+ if(!eyeJump){for(let i=26;i<29;i++)st[i]=L(i);const fw=[L(29),L(30),L(31)],fl=Math.hypot(...fw)||1;for(let i=0;i<3;i++)st[29+i]=fw[i]/fl;
+  const up=[0,1,2].map(i=>A.up[i]+(B.up[i]-A.up[i])*t),ul=Math.hypot(...up)||1;R.up=up.map(v=>v/ul)}
+ R.st=st;
+ const hud=B.hud.slice();if(A.hud[24]&&B.hud[24]&&near(A.hud,25,B.hud,25))lm(hud,25,A.hud,25,B.hud,25);if(A.hud[41]&&B.hud[41]&&near(A.hud,42,B.hud,42))lm(hud,42,A.hud,42,B.hud,42);R.hud=hud;
+ R.pd=list(A.pd,B.pd,18,2,k=>A.pd[k*18]==B.pd[k*18]);R.gates=list(A.gates,B.gates,17,1,k=>A.gates[k*17]==B.gates[k*17]);
+ R.tires=list(A.tires,B.tires,17,1,k=>A.tires[k*17]==B.tires[k*17]);R.parts=list(A.parts,B.parts,18,2,k=>A.partNames[k]==B.partNames[k]);
+ R.heli=list(A.heli,B.heli,16,0);R.mo=list(A.mo,B.mo,17,1,k=>A.moNames[k]==B.moNames[k]);R.icons=list(A.icons,B.icons,17,1,k=>A.icons[k*17]==B.icons[k*17]);
+ R.fish=list(A.fish,B.fish,16,0);if(A.tk==B.tk){const td=B.td.slice();if(near(A.td,3,B.td,3))lm(td,3,A.td,3,B.td,3);R.td=td}
+ {const bb=B.bb.slice(),n=Math.min(A.bb.length,B.bb.length)/11;for(let k=0;k<n;k++){const o=k*11;if(A.bb[o]!=B.bb[o])continue;for(let i=1;i<4;i++)bb[o+i]=A.bb[o+i]+(B.bb[o+i]-A.bb[o+i])*t}R.bb=bb}
+ return R}
 function frame(now){
  if(SMK.active){last=now;acc=0;requestAnimationFrame(frame);return}   // a video is playing: the game is paused (smack_play blocks the main loop)
  // TAB map (Rust g_map_*, scene `M3DMap`): TAB opens it over the game, which is paused; TAB or Esc closes it
@@ -364,32 +405,34 @@ function frame(now){
    const mv=(keys.KeyW?1:0)-(keys.KeyS?1:0),st_=(keys.KeyA?1:0)-(keys.KeyD?1:0);
    free.pos[0]+=(cy*mv-sy*st_)*sp;free.pos[2]+=(sy*mv+cy*st_)*sp;free.pos[1]+=((keys.KeyE?1:0)-(keys.KeyQ?1:0))*sp;
    free.yaw+=((keys.ArrowLeft?1:0)-(keys.ArrowRight?1:0))*0.04;free.pitch=Math.max(-1.5,Math.min(1.5,free.pitch+((keys.ArrowUp?1:0)-(keys.ArrowDown?1:0))*0.03))}
-  const p=M.g_car_tick(k);auPump();{const v=smkTakeRequest(M);if(v){playVideos([v]);acc=0;break}}if(p)st=Array.from(new Float32Array(M.memory.buffer,p,32));
+  const p=M.g_car_tick(k);auPump();{const v=smkTakeRequest(M);if(v){playVideos([v]);acc=0;break}}if(p){st=Array.from(new Float32Array(M.memory.buffer,p,32));S0=S1;S1=capture()}
   if(OPT.noclip&&!free&&st){const e=st.slice(26,29),fw=st.slice(29,32);free={pos:[e[0],e[1],e[2]],yaw:Math.atan2(fw[2],fw[0]),pitch:Math.asin(Math.max(-1,Math.min(1,fw[1])))}}
   if(!OPT.noclip)free=null;
   const sl=M.g_save_out_len();if(sl&&!noSave){try{localStorage.setItem('mep.SaveGame.dat',btoa(String.fromCharCode(...new Uint8Array(M.memory.buffer,M.g_save_out_ptr(),sl))))}catch(e){}M.g_save_out_clear()}}
  const c=$('c');const w=c.clientWidth*devicePixelRatio|0,h=c.clientHeight*devicePixelRatio|0;if(c.width!=w||c.height!=h){c.width=w;c.height=h}
- const nh=M.g_hud(),hud=new Float32Array(M.memory.buffer,M.g_inst_ptr(),nh).slice();
+ if(!S1){requestAnimationFrame(frame);return}
+ const RS=blendSnap(S0,S1,OPT.smooth?Math.min(acc/TICK,1):1);
+ const hud=RS.hud;
  const vh=(hud[0]&&OPT.hud=='orig')?Math.trunc(h*0.85*0.95):h;   // DAT_004964e8: 3D view height with the icon bar
- M.g_set_view(w,vh);
+ M.g_set_view(w,vh);lastView=[w,vh];
  // Underwater view (src/underwater.rs, docs/underwater.md): while the CAMERA is under water (DAT_00497ad4) the exe switches fog to
  // mode 1 of FUN_00402410 (colour 32 64 B4, linear 0..1500, only when fog is on) and the sun light (0x49815c) to ambient (0.1,0.5,0.2) /
  // diffuse (0.5,0.7,0.7) (FUN_0045e900); leaving restores mode 0 and ambient 0.5 / diffuse 5 (FUN_0045e940).
- const uw=M.g_uw_state(),uwc=!!(uw&1);const uwf=uwc&&OPT.fog;
+ const uw=RS.uw,uwc=!!(uw&1);const uwf=uwc&&OPT.fog;
  const FC=uwf?UW_FOG:FOG_COL,FS_=uwf?0:FOG_START,FE_=uwf?1500:FOG_END;
  gl.useProgram(prog);if(uwc){gl.uniform3f(loc.sunAmb,0.1,0.5,0.2);gl.uniform3f(loc.sunDif,0.5,0.7,0.7)}else{gl.uniform3f(loc.sunAmb,0.5,0.5,0.5);gl.uniform3f(loc.sunDif,5,5,5)}
  gl.viewport(0,0,w,h);gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  gl.viewport(0,h-vh,w,vh);gl.enable(gl.SCISSOR_TEST);gl.scissor(0,h-vh,w,vh);gl.clearColor(FC[0],FC[1],FC[2],1);gl.clear(gl.COLOR_BUFFER_BIT);gl.disable(gl.SCISSOR_TEST);
  gl.uniform3f(loc.fog,FC[0],FC[1],FC[2]);gl.uniform1f(loc.fogStart,FS_);gl.uniform1f(loc.fogEnd,FE_);
- {gl.uniform1f(loc.boost,OPT.beacon?1:0);M.g_siren_lights();const sl=new Float32Array(M.memory.buffer,M.g_inst_ptr(),22).slice();
+ {gl.uniform1f(loc.boost,OPT.beacon?1:0);const sl=RS.siren;
   gl.uniform4fv(loc.spP,new Float32Array([sl[1],sl[2],sl[3],sl[0], sl[12],sl[13],sl[14],sl[11]]));
   gl.uniform3fv(loc.spD,new Float32Array([sl[4],sl[5],sl[6], sl[15],sl[16],sl[17]]));
   gl.uniform3fv(loc.spC,new Float32Array([sl[7],sl[8],sl[9], sl[18],sl[19],sl[20]]))}
- if(st){
+ {const st=RS.st;
  const[x,y,z]=st.slice(16,19),f=st.slice(20,23),fl=Math.hypot(f[0],f[2])||1,fx=f[0]/fl,fz=f[2]/fl;
  // camera from FUN_0040c170 (src/camera.rs); projection from rendersoftR viewport FUN_10016a40: horizontal half-angle = pi/6
  // (fixed, vertical follows the aspect), near 15 / far 13000 BSP units (viewport created at 0x402885)
- let eye=st.slice(26,29),fw=st.slice(29,32),up=[M.g_cam_up(0),M.g_cam_up(1),M.g_cam_up(2)];
+ let eye=st.slice(26,29),fw=st.slice(29,32),up=RS.up;
  if(free){eye=free.pos;fw=[Math.cos(free.pitch)*Math.cos(free.yaw),Math.sin(free.pitch),Math.cos(free.pitch)*Math.sin(free.yaw)];up=[0,1,0]}
  const ctr=[eye[0]+fw[0]*100,eye[1]+fw[1]*100,eye[2]+fw[2]*100];
  const vfov=2*Math.atan(Math.tan(Math.PI/6)*vh/w);
@@ -406,46 +449,46 @@ function frame(now){
  const cxw=free?free.pos[0]:x,czw=free?free.pos[2]:z,ccx=Math.floor(cxw/1000)-city.cmin,ccz=Math.floor(czw/1000)-city.cmin,R=CITY_CELLS;
  for(let dz=-R;dz<=R;dz++)for(let dx=-R;dx<=R;dx++){const cx=ccx+dx,cz=ccz+dz;if(cx<0||cz<0||cx>=city.n||cz>=city.n)continue;
   const m=cellMesh(cz*city.n+cx);if(m)drawMesh(m,vp,IDENT)}
- for(const wm of waterSet(Math.min(M.g_water_frame(),9)))drawMesh(wm,vp,IDENT);
- {const n=M.g_props_dynamic(),d=new Float32Array(M.memory.buffer,M.g_inst_ptr(),n*18);
+ for(const wm of waterSet(Math.min(RS.water,9)))drawMesh(wm,vp,IDENT);
+ {const d=RS.pd,n=d.length/18;
   for(let k=0;k<n;k++){const e=propAt[d[k*18]];if(e){e[1]=d.slice(k*18+2,k*18+18);e[2]=d[k*18+1]!=0}}}
  for(const[me,mm,vis]of props){if(!vis)continue;const dx=mm[12]-x,dz=mm[14]-z;if(dx*dx+dz*dz<12000*12000)drawMesh(me,mul(vp,mm),mm)}
- {const n=M.g_gate_parts(),d=new Float32Array(M.memory.buffer,M.g_inst_ptr(),n*17).slice();
+ {const d=RS.gates,n=d.length/17;
   for(let k=0;k<n;k++){const me=gateMeshes[d[k*17]],mm=d.subarray(k*17+1,k*17+17),dx=mm[12]-x,dz=mm[14]-z;if(me&&dx*dx+dz*dz<12000*12000)drawMesh(me,mul(vp,mm),mm)}}
  {const key=M.g_car_dept()+'/'+M.g_car_upgraded();if(key!=carKey){carKey=key;
   const nm=(M.g_car_upgraded()?['objects/m_body.ms2','objects/upfire.ms2','objects/amb_bod.ms2']:['objects/copcar.ms2','objects/firetruck_shell.ms2','objects/mamb_body.ms2'])[M.g_car_dept()];
   const me=loadModel(nm);if(me)carModel=me;carBody=nm;
   // tyre models (TireShapeName, or the motorcycle's front / rear wheels)
   tireMeshes=[0,1].map(i=>{const l=M.g_car_tire_model(i);if(!l)return null;const n=new TextDecoder().decode(new Uint8Array(M.memory.buffer,M.g_scratch_ptr(),l));return loadModel(n)})}}
- {const n=M.g_car_tires(),d=new Float32Array(M.memory.buffer,M.g_inst_ptr(),n*17).slice();
+ {const d=RS.tires,n=d.length/17;
   for(let k=0;k<n;k++){const me=tireMeshes[d[k*17]];if(me)drawMesh(me,mul(vp,d.subarray(k*17+1,k*17+17)),d.subarray(k*17+1,k*17+17))}}
  // the school of fish (F1.bor shape Fish, skin 0, one frame; scale rand(2,8) in the matrix), drawn only while the PLAYER is under water
  if(uw&2){if(fishMesh===undefined){const b=new TextEncoder().encode('objects/fish.ms2|Fish01');const q=M.g_alloc(b.length);new Uint8Array(M.memory.buffer,q,b.length).set(b);fishMesh=M.g_model_prepare_set(q,b.length,0,0)?takeMesh():null}
-  const n=M.g_fish(),d=new Float32Array(M.memory.buffer,M.g_inst_ptr(),n*16).slice();
+  const d=RS.fish,n=d.length/16;
   if(fishMesh)for(let k=0;k<n;k++){const mm=d.subarray(k*16,k*16+16);drawMesh(fishMesh,mul(vp,mm),mm)}}
- drawShadow(vp,[0,h-vh,w,vh]);
+ drawShadow(mul(vp,new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,RS.st[16]-S1.st[16],RS.st[17]-S1.st[17],RS.st[18]-S1.st[18],1])),[0,h-vh,w,vh],S1.shadow);
  // lamps (texture set = lamp frame: unlit 0 / lit 1) and the upgraded ambulance's doors (Rust car/parts.rs)
- {const n=M.g_car_parts(),d=new Float32Array(M.memory.buffer,M.g_inst_ptr(),n*18).slice();
-  for(let k=0;k<n;k++){const l=M.g_car_part_name(d[k*18]);if(!l)continue;
-   const me=modelSet(new TextDecoder().decode(new Uint8Array(M.memory.buffer,M.g_scratch_ptr(),l)),d[k*18+1]);if(me)drawMesh(me,mul(vp,d.subarray(k*18+2,k*18+18)),d.subarray(k*18+2,k*18+18))}}
- {const bs=M.g_car_body_set();const cmm=new Float32Array(st.slice(0,16));drawMesh(bs?(modelSet(carBody,bs)||carModel):carModel,mul(vp,cmm),cmm)}
- const tk=M.g_mission_target(),td=new Float32Array(M.memory.buffer,M.g_inst_ptr(),19).slice();
- {const n=M.g_heli(),d=new Float32Array(M.memory.buffer,M.g_inst_ptr(),n*16).slice();for(let k=0;k<n;k++)if(heliMeshes[k])drawMesh(heliMeshes[k],mul(vp,d.subarray(k*16,k*16+16)),d.subarray(k*16,k*16+16))}
+ {const d=RS.parts,n=d.length/18;
+  for(let k=0;k<n;k++){const pn=S1.partNames[k];if(!pn)continue;
+   const me=modelSet(pn,d[k*18+1]);if(me)drawMesh(me,mul(vp,d.subarray(k*18+2,k*18+18)),d.subarray(k*18+2,k*18+18))}}
+ {const bs=RS.bodySet;const cmm=new Float32Array(st.slice(0,16));drawMesh(bs?(modelSet(carBody,bs)||carModel):carModel,mul(vp,cmm),cmm)}
+ const tk=RS.tk,td=RS.td;
+ {const d=RS.heli,n=d.length/16;for(let k=0;k<n;k++)if(heliMeshes[k])drawMesh(heliMeshes[k],mul(vp,d.subarray(k*16,k*16+16)),d.subarray(k*16,k*16+16))}
  if(tk==1){const g=guyFrames[Math.floor(td[1])]||guyFrames[0];if(g)drawMesh(g,mul(vp,td.subarray(3,19)),td.subarray(3,19))}
  // the mission's scripted objects (Fire4 ambient, patients, runners, robber, cows): frames prepared on first use per model and frame
- {const n=M.g_mission_objects(),d=new Float32Array(M.memory.buffer,M.g_inst_ptr(),n*17).slice();
-  for(let k=0;k<n;k++){const l=M.g_mission_object_name(k),nm=new TextDecoder().decode(new Uint8Array(M.memory.buffer,M.g_scratch_ptr(),l)),fr=Math.floor(d[k*17]),key=nm+'#'+fr;
+ {const d=RS.mo,n=d.length/17;
+  for(let k=0;k<n;k++){const nm=S1.moNames[k],fr=Math.floor(d[k*17]),key=nm+'#'+fr;
    let g=objFrames.get(key);if(g===undefined){const at=nm.indexOf('@'),set=at<0?0:+nm.slice(at+1);   // `model@set`: texture set (neon signs)
     const b=new TextEncoder().encode(at<0?nm:nm.slice(0,at));const q=M.g_alloc(b.length);new Uint8Array(M.memory.buffer,q,b.length).set(b);
     g=(at<0?M.g_model_prepare_frame(q,b.length,fr):M.g_model_prepare_set(q,b.length,fr,set))?takeMesh():null;objFrames.set(key,g)}
    if(g)drawMesh(g,mul(vp,d.subarray(k*17+1,k*17+17)),d.subarray(k*17+1,k*17+17))}}
- {const n=M.g_station_icons(),d=new Float32Array(M.memory.buffer,M.g_inst_ptr(),n*17).slice();
+ {const d=RS.icons,n=d.length/17;
   for(let k=0;k<n;k++){const me=iconMeshes[d[k*17]];if(me)drawMesh(me,mul(vp,d.subarray(k*17+1,k*17+17)),d.subarray(k*17+1,k*17+17))}}
  // the arrow is lit only by light slot 4, whose ambient colour goes green (far) -> red (near): Guide::arrow_light
  if(hud[41]&&markerMesh)drawMesh(markerMesh,mul(vp,hud.subarray(42,58)));
  // mission fires (Rust fire.rs, g_billboards): orient_type 2 quads turned about the vertical towards the camera (renderd3dR
  // FUN_1000bb40), flames SRCALPHA/ONE (prim_blend 3), smoke SRCALPHA/INVSRCALPHA (prim_blend 1), no depth writes, drawn last
- {const n=M.g_billboards(),d=new Float32Array(M.memory.buffer,M.g_inst_ptr(),n*11).slice();
+ {const d=RS.bb,n=d.length/11;
   if(n){const rl=Math.hypot(cam[0],cam[8])||1,r=[cam[0]/rl,0,cam[8]/rl],u=[0,1,0];
    gl.enable(gl.BLEND);gl.depthMask(false);gl.disable(gl.CULL_FACE);gl.useProgram(bprog);gl.uniformMatrix4fv(bloc.m,false,vp);
    for(let k=0;k<n;k++){const o=k*11,c=[d[o+1],d[o+2],d[o+3]],hw=d[o+4]/2,hh=d[o+5]/2;
