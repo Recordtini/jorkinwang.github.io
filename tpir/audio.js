@@ -1,5 +1,6 @@
 // TPIR audio: resolves manifest names (e.g. Speech_ShowcaseShowdown_Welcome_A) to files, decodes Vorbis with the browser and
 // GWSample (4-bit ADPCM) with the wasm engine, plays speech in a queue and sfx immediately.
+import {fetchRetailBytes} from './retail-archive.js';
 export class Audio {
   static all = [];
   static stopAll(keep) { for (const a of Audio.all) if (a !== keep) a.shutdown(); Audio.all = keep ? [keep] : []; }
@@ -17,7 +18,7 @@ export class Audio {
       b.onclick = () => this.skipIntro(); document.body.appendChild(b); this.skipButton = b;
     }
     for (const n of nums) {
-      const b = new Uint8Array(await (await fetch(`zip/${String(n).padStart(3, '0')}/GWScreen`)).arrayBuffer()); const p = this.ex.tp_alloc(b.length); new Uint8Array(this.mem(), p, b.length).set(b);
+      const b = await fetchRetailBytes(this.ex,`zip/${String(n).padStart(3, '0')}/GWScreen`); const p = this.ex.tp_alloc(b.length); new Uint8Array(this.mem(), p, b.length).set(b);
       const jp = this.ex.tp_screen_json(p, b.length); if (!jp) continue; const m = new Uint8Array(this.mem()); let e = jp; while (m[e]) e++;
       const S = JSON.parse(new TextDecoder().decode(m.slice(jp, e)));
       for (const x of S.entries) if (x.type === 4) this.names.set(x.name, { id: x.id, ms: x.ms });
@@ -37,7 +38,7 @@ export class Audio {
   }
   async buffer(name) {
     if (this.bufs.has(name)) return this.bufs.get(name); const nm = this.names.get(name); const f = nm && (nm.file || this.idx[nm.id]); if (!f) { this.bufs.set(name, null); return null; }
-    let buf = null; const data = await (await fetch(nm.file || 'zip/' + f)).arrayBuffer();
+    let buf = null; const raw = await fetchRetailBytes(this.ex,nm.file || 'zip/' + f); const data=raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength);
     if (f.endsWith('.vorbis') || f.endsWith('.opus')) buf = await this.ctx.decodeAudioData(data.slice(0)).catch(() => null);
     else if (f.endsWith('.GWSample')) {
       const b = new Uint8Array(data); const p = this.ex.tp_alloc(b.length); new Uint8Array(this.mem(), p, b.length).set(b); const o = this.ex.tp_gwsample(p, b.length);

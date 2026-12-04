@@ -56,9 +56,18 @@ export function unprojectContainer(point, projection, position = [0, 0], pivot =
 }
 
 // Canvas order [a,b,c,d,e,f], from retail draw block 0x6df8af..0x6dfa49.
-export function containerMatrix(projection, position = [0, 0], pivot = [0, 0]) {
+export function containerMatrix(projection, position = [0, 0], pivot = [0, 0], angle = 0) {
   const [sx, sy] = projection.scale;
-  return [sx, 0, 0, sy,
+  const base = [sx, 0, 0, sy,
     Math.fround(position[0] + pivot[0] * (1 - sx) - projection.offset[0]),
     Math.fround(position[1] + pivot[1] * (1 - sy) - projection.offset[1])];
+  if (!angle) return base;
+  // Native 0x6df939..0x6dfa03: float32 trig and pivot stores, then
+  // multiply rotation by the scale/translation matrix (0x6e0150).
+  const radians=Math.fround(-Math.fround(angle)*Math.PI/180);
+  const s=Math.fround(Math.sin(radians)),c=Math.fround(Math.cos(radians));
+  const rx=Math.fround(pivot[0]*(1-c)+pivot[1]*s);
+  const ry=Math.fround(pivot[1]*(1-c)-pivot[0]*s);
+  return [Math.fround(c*sx),Math.fround(s*sy),Math.fround(-s*sx),Math.fround(c*sy),
+    Math.fround(rx*sx+base[4]),Math.fround(ry*sy+base[5])];
 }

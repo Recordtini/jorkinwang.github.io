@@ -1,6 +1,7 @@
 // Shell Game on the original screen 055 art (layout from the GWScreen widget tree), logic from tpir::shellgame (Rust/WASM).
 import { Audio } from './audio.js?v=3'; import { Font } from './font.js?v=2';
 import { retail } from './retail.js';
+import {selectCashPrize,bindCashPrizeCaption} from './retail-cash-prizes.js';
 import { decodeJ32 } from './video.js';
 import { Reg, UI } from './ui.js';
 const wasm = await WebAssembly.instantiateStreaming(fetch('tpir.wasm'), {}); const ex = wasm.instance.exports; const mem = () => ex.memory.buffer;
@@ -15,16 +16,17 @@ const higherButton=ui.buttons('Higher')[0], lowerButton=ui.buttons('Lower')[0];
 for (const n of ui.all.values()) if (n.class !== 'container' && n !== higherButton && n !== lowerButton) ui.hide(n.inst);
 ui.handlers.set(higherButton.inst,()=>ex.tp_sg_act(0)); ui.handlers.set(lowerButton.inst,()=>ex.tp_sg_act(1));
 const au = new Audio(ex, idx); await au.addScreens([55, 3]); const font = await Font.load(ex, 'zip/059/004161_0.GWFont'); const font2 = await Font.load(ex, 'zip/059/004162_0.GWFont');
+const prize=selectCashPrize(ex,55);bindCashPrizeCaption(au,prize);
 // The retail script supplies a four-item pricing tuple; preserve its membership and order.
 const pick = (await retail()).take('ShellGame', 1);
 const pimg = await Promise.all(pick.map(async (p) => createImageBitmap(await (await fetch(`products/Product_${String(p.id).padStart(6, '0')}.jpg`)).blob())));
-ex.tp_sg_new((Math.random() * 2 ** 31) | 1, pick[0].price, pick[1].price, pick[2].price, pick[3].price, 5000);
-for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => au.unlock()); au.onIdle = () => ex.tp_sg_act(2);
+ex.tp_sg_new((Math.random() * 2 ** 31) | 1, pick[0].price, pick[1].price, pick[2].price, pick[3].price, prize);
+for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => au.unlock()); au.onIdle = () => { if(ST()[0]!==6)ex.tp_sg_act(2); };
 let caption = ''; au.onCaption = (t) => { caption = t; };
 const ST = () => { const p = ex.tp_sg_state(); const f = new Float32Array(mem().slice(p, p + 4 * 80)); return f; };
 const SHELL = [[183, 104, 88, 90], [270, 104, 86, 91], [358, 103, 84, 93], [443, 103, 84, 91]];   // widget rects from the layout
 const BTN = { higher: [204, 28, 150, 70], lower: [204, 131, 150, 70] };
-let shuffleStart = null, lastSwap = -1, last = performance.now(), ptr={x:-1,y:-1};
+let shuffleStart = null, revealDue=null, lastSwap = -1, last = performance.now(), ptr={x:-1,y:-1};
 const hit = (x, y, r) => x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3];
 const point=e=>{ const r=cv.getBoundingClientRect(); return {x:(e.clientX-r.left)*800/r.width,y:(e.clientY-r.top)*600/r.height}; };
 cv.onpointermove=e=>{ptr=point(e);};
@@ -39,7 +41,12 @@ function frame(now) {
   if (ph === 5 && shuffleStart === null && !au.speaking && !au.speechQ.length) shuffleStart = now;
   const elapsed = shuffleStart === null ? -1 : now - shuffleStart;
   if (ph === 5 && elapsed >= 0) { const step=Math.min(3,Math.floor(elapsed/1200)); if (step!==lastSwap) { lastSwap=step; au.sfx(`Sfx_ShellGame_Swap_Alt${1+Math.floor(Math.random()*3)}`); } if (elapsed>=4800) { ex.tp_sg_act(3); shuffleStart=null; } }
-  if (ph === 6 && s[4] === 0 && !au.speaking && !au.speechQ.length) ex.tp_sg_act(4);
+  // 540cef arms a 3000 ms scene timer after every opening. Empty shells can
+  // produce only SFX, so speech completion cannot drive this phase.
+  if(ph===6&&!au.speaking&&!au.speechQ.length){
+    if(s[4]===0&&revealDue===null){ex.tp_sg_act(4);revealDue=now+ex.tp_sg_reveal_delay();}
+    else if(revealDue!==null&&now>=revealDue){ex.tp_sg_act(2);revealDue=now+ex.tp_sg_reveal_delay();}
+  }
   const placed = [s[7], s[8], s[9], s[10]]; const shown = s[11], real = s[12];
   g.fillStyle = '#123'; g.fillRect(0, 0, 800, 600); g.save(); g.beginPath(); g.rect(0, 0, 800, 600); g.clip();
   if (bg) g.drawImage(bg, 0, 0, 946, 600); if (im.board) g.drawImage(im.board, 0, 141, 693, 346);
@@ -54,6 +61,6 @@ function frame(now) {
   if (ph === 2) ui.show(higherButton.inst,lowerButton.inst); else ui.hide(higherButton.inst,lowerButton.inst);
   ui.draw(g,ptr.x,ptr.y,'btn');
   g.restore(); if (caption) font.caption(g, caption);
-  window.__sg = { ph, chips: s[2], ball: s[3], won: s[5], item: s[1], real, shown };
+  window.__sg = { ph, chips: s[2], ball: s[3], revealed:s[4], won: s[5], bonusWon:s[6], prize, winnings:ex.tp_cash_award(55,prize,s[5],s[6]), item: s[1], real, shown, idle:!au.speaking&&!au.speechQ.length&&(revealDue===null||now>=revealDue) };
 }
 requestAnimationFrame(frame); window.__ready = true;

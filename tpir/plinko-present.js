@@ -7,9 +7,9 @@ const WRONG = ['f87b7506','617224bc','1675142a','88118189'];
 const COVERS = ['a245067e','4972bd7d','a6b0d643','446ccd3a'];
 
 // PC pickup block 0x5a1ab7..0x5a1c38 permits only the top remaining chip.
-export function plinkoStackHit(ui,chips,x,y) {
+export function plinkoStackHit(ui,chips,x,y,hits) {
   const n=ui.all.get(PLINKO_STACK[chips-1]);
-  return n && ui.isVisible(n) && ui.contains(n,x,y) ? n : null;
+  return n && ui.isVisible(n) && hits.contains(ui,n,x,y) ? n : null;
 }
 // PC 0x403e80 centers the drag widget using integer half-width/height.
 export function centerPlinkoChip(point,size) {
@@ -31,13 +31,14 @@ export function resolvePlinkoScreenDrop(ui,ex,x,y,size) {
   }
   return {root_rect:[root[0],root[1],root[0]+size,root[1]+size],local:ui.localPoint(board,...root)};
 }
-export function configurePlinkoChip(ui,state,dragged=null) {
+export function configurePlinkoChip(ui,state,dragged=null,landed=false,angle=0) {
   const chip=ui.all.get('29080f82');
-  ui.vis.set(chip.inst,!!dragged || state[0]===2);
+  chip.angle=angle;
+  ui.vis.set(chip.inst,!!dragged || state[0]===2 || landed);
   if(dragged) {
     ui.reparent(chip,ui.all.get('54f13e88'));
     chip.x=dragged.px;chip.y=dragged.py;chip.w=chip.h=dragged.size;
-  } else if(state[0]===2) {
+  } else if(state[0]===2 || landed) {
     // 0x50ee10 reparents to the board; 0x50ee28 moves it before the glass.
     ui.reparent(chip,ui.all.get('6224f135'));
     ui.moveBefore(chip,ui.all.get('69f29503'));

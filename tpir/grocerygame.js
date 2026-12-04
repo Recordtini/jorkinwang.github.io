@@ -2,10 +2,12 @@
 import { Audio } from './audio.js?v=3';
 import { Font } from './font.js?v=3';
 import { retail } from './retail.js';
+import {selectCashPrize} from './retail-cash-prizes.js';
 import { Reg, UI } from './ui.js';
 
 const wasm = await WebAssembly.instantiateStreaming(fetch('tpir.wasm'), {});
 const ex = wasm.instance.exports, mem = () => ex.memory.buffer;
+const prize=selectCashPrize(ex,39);
 const idx = await (await fetch('zip-index.json')).json();
 const cv = document.getElementById('c'), g = cv.getContext('2d');
 const put = b => { const p = ex.tp_alloc(b.length); new Uint8Array(mem(), p, b.length).set(b); return p; };
@@ -90,6 +92,6 @@ function frame() {
     const n = ui.all.get(id); if (image && n) { g.save(); if (ui.disabled.has(id)) g.globalAlpha = 0.45; g.drawImage(image,n.abs[0]+(n.w-28)/2,n.abs[1]+(n.h-28)/2,28,28); g.restore(); }
   }
   if (caption) font.retailCaption(g, caption, captionDuration ? Math.min(1,(performance.now()-captionStart)/(captionDuration*1000)) : 1);
-  window.__gr = { ph, total:s[1], current, choosingQuantity, idle: !au.speaking && !au.speechQ.length };
+  window.__gr = { ph, total:s[1], current, choosingQuantity, prize, winnings:ex.tp_cash_award(39,prize,ph===2,0), idle: !au.speaking && !au.speechQ.length };
 }
 requestAnimationFrame(frame); window.__ready = true;

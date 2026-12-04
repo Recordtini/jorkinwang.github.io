@@ -1,4 +1,5 @@
 // GWVideo sprite animations + J32 alpha decoding. EVIDENCE: docs/FORMATS.md (.GWVideo, .j32). Frame table parsed by the Rust crate (tp_video_json).
+import {fetchRetailBytes} from './retail-archive.js';
 // J32 = "J321" + JPEG (colour) + 8-bit grayscale PNG (alpha mask, same size).  Plain PNG frames (type 0x10) already carry alpha.
 const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 function lastPng(b) { outer: for (let i = b.length - 8; i > 0; i--) { for (let k = 0; k < 8; k++) if (b[i + k] !== PNG[k]) continue outer; return i; } return -1; }
@@ -12,7 +13,7 @@ export async function decodeJ32(b) {   // b: bytes starting at the 'J321' tag (o
 }
 export class Sprite {   // a GWVideo: `frames` ticks at `fps`; one stored image is held for the whole length
   static async load(ex, url) {
-    const bytes = new Uint8Array(await (await fetch(url)).arrayBuffer()); const p = ex.tp_alloc(bytes.length); new Uint8Array(ex.memory.buffer, p, bytes.length).set(bytes);
+    const bytes = await fetchRetailBytes(ex,url); const p = ex.tp_alloc(bytes.length); new Uint8Array(ex.memory.buffer, p, bytes.length).set(bytes);
     const jp = ex.tp_video_json(p, bytes.length); if (!jp) throw new Error('bad GWVideo ' + url); const m = new Uint8Array(ex.memory.buffer); let e = jp; while (m[e]) e++;
     const meta = JSON.parse(new TextDecoder().decode(m.slice(jp, e))); const s = new Sprite(); s.frames = meta.frames; s.fps = meta.fps;
     s.meta = meta.images; s.imgs = await Promise.all(meta.images.map((i) => (i.k & 2) ? decodeJ32(bytes.subarray(i.o, i.o + i.l)) : createImageBitmap(new Blob([bytes.subarray(i.o, i.o + i.l)]))));

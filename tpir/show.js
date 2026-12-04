@@ -51,12 +51,12 @@ async function startMusic() {
 let gen = 0; const raf = window.requestAnimationFrame.bind(window);
 window.requestAnimationFrame = (f) => raf((t) => { if (f.__gen === undefined) f.__gen = gen; if (f.__gen === gen) f(t); });
 const GAMES = {
-  rangegame: { key: '__rg', name: 'Range Game', done: (s) => s.phase >= 4, won: (s) => s.won === 1, unlock: 'RangeGame', gated: true },
-  shellgame: { key: '__sg', name: 'Shell Game', done: (s) => s.ph === 8, won: (s) => s.won === 1, unlock: 'ShellGame', gated: true, extra: (s) => s.chips === 4 },
-  cliffhangers: { key: '__ch', name: 'Cliff Hangers', done: (s) => s.ph >= 3, won: (s) => s.ph === 3, unlock: 'CliffHangers', gated: true },
+  rangegame: { key: '__rg', name: 'Range Game', done: (s) => s.phase === 5 && s.idle, won: (s) => s.won === 1, unlock: 'RangeGame', gated: true },
+  shellgame: { key: '__sg', name: 'Shell Game', done: (s) => s.ph === 8 && s.idle, won: (s) => s.won === 1, unlock: 'ShellGame', gated: true, extra: (s) => s.chips === 4 },
+  cliffhangers: { key: '__ch', name: 'Cliff Hangers', done: (s) => s.ph >= 3 && s.idle && !s.animating, won: (s) => s.ph === 3, unlock: 'CliffHangers', gated: true },
   mostexpensive: { key: '__me', name: 'Most Expensive', done: (s) => s.ph === 3, won: (s) => s.won === 1 },
-  squeezeplay: { key: '__sq', name: 'Squeeze Play', done: (s) => s.ph === 3, won: (s) => s.won === 1 },
-  flipflop: { key: '__ff', name: 'Flip Flop', done: (s) => s.ph === 3, won: (s) => s.won === 1, unlock: 'FlipFlop', gated: true },
+  squeezeplay: { key: '__sq', name: 'Squeeze Play', done: (s) => s.done && s.idle, won: (s) => s.won === 1 },
+  flipflop: { key: '__ff', name: 'Flip Flop', done: (s) => s.ph === 3 && s.idle, won: (s) => s.won === 1, unlock: 'FlipFlop', gated: true },
   clockgame: { key: '__ck', name: 'Clock Game', done: (s) => s.ph >= 3 && s.idle, won: (s) => s.ph === 3 },
   grocerygame: { key: '__gr', name: 'Grocery Game', done: (s) => s.ph >= 2 && s.idle, won: (s) => s.ph === 2 },
   safecrackers: { key: '__sc', name: 'Safe Crackers', done: (s) => (s.ph === 2 || s.ph === 3) && s.idle, won: (s) => s.ph === 2 },
@@ -68,7 +68,7 @@ const GAMES = {
   punchabunch: { key: '__pb', name: 'Punch a Bunch', done: (s) => s.ph === 3 && s.idle, won: (s) => s.won === 1 },
   oneaway: { key: '__oa', name: 'One Away', done: (s) => s.ph === 3 && s.idle, won: (s) => s.won === 1 },
   bonkers: { key: '__bk', name: 'Bonkers', done: (s) => s.ph === 3 && s.idle, won: (s) => s.won === 1, unlock: 'Bonkers' },
-  'plinko-dev': { key: '__plinko', name: 'Plinko', done: (s) => s.phase === 3 && s.idle, won: (s) => s.cash > 0 || s.smallPrizes > 0, unlock: 'Plinko', arcadeOnly: true },
+  'plinko-dev': { key: '__plinko', name: 'Plinko', done: (s) => s.phase === 3 && s.idle, won: (s) => s.cash > 0 || s.smallPrizes > 0, unlock: 'Plinko' },
 };
 const PRICING = Object.keys(GAMES).filter(k => !GAMES[k].arcadeOnly);
 const NOT_PORTED = ['Dice Game', 'Golden Road', 'Half Off', 'Hole in One', "It's in the Bag", 'Master Key', 'Money Game', 'Push Over', 'Race Game', 'Secret X', 'Spelling Bee', 'Three Strikes'];

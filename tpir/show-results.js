@@ -4,6 +4,8 @@ export function gameWinnings(name, s, won) {
   const digits = a => Array.isArray(a) ? Number(a.join('')) : NaN;
   const win = value => won ? value : 0;
   switch (name) {
+    case 'shellgame': case 'cliffhangers': case 'grocerygame': case 'checkout':
+      return Number.isFinite(s.winnings)?s.winnings:won?null:0;
     case 'rangegame': return win(s.price);
     case 'mostexpensive': return win(s.prices.reduce((a, b) => a + b, 0));
     case 'squeezeplay': case 'flipflop': return win(s.real);
